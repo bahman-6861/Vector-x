@@ -185,3 +185,5 @@ class FloatingBuddyService : Service() {
         const val ACTION_HIDE = "com.bahman.vectorx.HIDE_BUBBLE"
     }
 }
+
+// Floating companion overlay for user-controlled, draggable access across apps.
