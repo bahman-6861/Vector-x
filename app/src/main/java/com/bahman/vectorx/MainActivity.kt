@@ -8,6 +8,11 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import android.view.MotionEvent
 import android.os.Bundle
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
@@ -30,8 +35,9 @@ import java.util.Locale
 import java.util.concurrent.Executors
 import kotlin.math.sin
 import kotlin.math.max
+import kotlin.math.abs
 
-class MainActivity : Activity(), TextToSpeech.OnInitListener {
+class MainActivity : Activity(), TextToSpeech.OnInitListener, SensorEventListener {
     private val prefs by lazy { getSharedPreferences("vector_x_private", Context.MODE_PRIVATE) }
     private val executor = Executors.newSingleThreadExecutor()
     private var tts: TextToSpeech? = null
@@ -41,6 +47,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var scroll: ScrollView
     private lateinit var input: EditText
     private var mood = Mood.IDLE
+    private lateinit var sensorManager: SensorManager
+    private var lastMotionAt = 0L
+    private var lastTouchAt = 0L
     private val history = mutableListOf<Pair<String, String>>()
     private enum class Mood { IDLE, LISTENING, THINKING, HAPPY, SAD, TALKING }
 
@@ -52,6 +61,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         loadHistory()
         tts = TextToSpeech(this, this)
         buildInterface()
+        sensorManager = getSystemService(Context.SENSOR_SERVICE) as SensorManager
         if (history.isEmpty()) addMessage("Vector X", "سلام! من وکتور ایکس هستم. می‌توانیم فارسی صحبت کنیم. برای هوش آنلاین، کلید API خودت را از تنظیمات وارد کن؛ فرمان‌های پایه بدون آن هم کار می‌کنند.")
         else history.takeLast(12).forEach { (role, text) -> addMessage(if (role == "user") "تو" else "Vector X", text) }
     }
@@ -71,6 +81,28 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         header.addView(smallButton("⚙ تنظیمات") { showSettings() })
         root.addView(header)
         face = VectorFace()
+        face.setOnTouchListener { _, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
+                    face.setGaze(event.x / face.width.coerceAtLeast(1), event.y / face.height.coerceAtLeast(1))
+                    if (event.actionMasked == MotionEvent.ACTION_DOWN) face.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
+                    true
+                }
+                MotionEvent.ACTION_UP -> {
+                    val now = System.currentTimeMillis()
+                    if (now - lastTouchAt > 450L) {
+                        lastTouchAt = now
+                        mood = Mood.HAPPY
+                        face.invalidate()
+                        status.text = "لمست منو! 😊"
+                        face.postDelayed({ if (mood == Mood.HAPPY) { mood = Mood.IDLE; status.text = "آماده‌ام؛ با من حرف بزن."; face.invalidate() } }, 1300L)
+                    }
+                    true
+                }
+                MotionEvent.ACTION_CANCEL -> true
+                else -> true
+            }
+        }
         root.addView(face, LinearLayout.LayoutParams(-1, 0, 0.88f).apply { topMargin = dp(6); bottomMargin = dp(4) })
         status = TextView(this).apply {
             text = "آماده‌ام؛ با من حرف بزن."; textSize = 14f; gravity = Gravity.CENTER
@@ -101,7 +133,36 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         setContentView(root)
     }
 
-    private fun dp(value: Int): Int = (value * resources.displayMetrics.density + 0.5f).toInt()
+    override fun onResume() {
+        super.onResume()
+        sensorManager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)?.also { sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME) }
+    }
+
+    override fun onPause() {
+        sensorManager.unregisterListener(this)
+        super.onPause()
+    }
+
+    override fun onSensorChanged(event: SensorEvent) {
+        if (!::face.isInitialized || event.sensor.type != Sensor.TYPE_ROTATION_VECTOR) return
+        val rotation = FloatArray(9)
+        val orientation = FloatArray(3)
+        SensorManager.getRotationMatrixFromVector(rotation, event.values)
+        SensorManager.getOrientation(rotation, orientation)
+        face.setTilt(orientation[2], orientation[1])
+        val now = System.currentTimeMillis()
+        if (now - lastMotionAt > 1100L && (abs(orientation[2]) > 0.62f || abs(orientation[1]) > 0.72f)) {
+            lastMotionAt = now
+            mood = Mood.HAPPY
+            status.text = "وای! تکونم دادی!"
+            face.invalidate()
+            face.postDelayed({ if (mood == Mood.HAPPY) { mood = Mood.IDLE; status.text = "آماده‌ام؛ با من حرف بزن."; face.invalidate() } }, 1000L)
+        }
+    }
+
+    override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
+
+    private fun dp(value: Int) = (value * resources.displayMetrics.density + 0.5f).toInt()
 
     private fun smallButton(label: String, action: () -> Unit): Button =
         Button(this).apply { text = label; textSize = 13f; isAllCaps = false; setTextColor(Color.WHITE); setOnClickListener { action() } }
@@ -276,12 +337,19 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     override fun onDestroy() {
+        sensorManager.unregisterListener(this)
         tts?.stop(); tts?.shutdown(); executor.shutdownNow(); super.onDestroy()
     }
 
     inner class VectorFace : View(this@MainActivity) {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val start = System.currentTimeMillis()
+        private var tiltX = 0f
+        private var tiltY = 0f
+        private var gazeX = 0f
+        private var gazeY = 0f
+        fun setTilt(x: Float, y: Float) { tiltX = x.coerceIn(-0.75f, 0.75f); tiltY = y.coerceIn(-0.75f, 0.75f); invalidate() }
+        fun setGaze(x: Float, y: Float) { gazeX = ((x - 0.5f) * 2f).coerceIn(-1f, 1f); gazeY = ((y - 0.46f) * 2f).coerceIn(-1f, 1f); invalidate() }
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
             val w = width.toFloat(); val h = height.toFloat()
@@ -294,7 +362,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val eyeW = w * 0.23f
             val baseEye = h * when (mood) { Mood.SAD -> 0.095f; Mood.THINKING -> 0.125f; else -> 0.155f }
             val eyeH = max(5f, baseEye * (1f - 0.94f * blink))
-            val look = if (mood == Mood.THINKING) sin(t * 2.5f) * w * 0.018f else sin(t * 0.7f) * w * 0.009f
+            val look = (if (mood == Mood.THINKING) sin(t * 2.5f) * 0.018f else sin(t * 0.7f) * 0.009f) * w + tiltX * w * 0.035f + gazeX * w * 0.035f
+            val lookY = (tiltY * h * 0.025f + gazeY * h * 0.025f)
             paint.color = Color.rgb(13, 25, 43)
             canvas.drawRoundRect(RectF(3f, 3f, w-3f, h-3f), 38f, 38f, paint)
             paint.color = Color.rgb(23, 47, 70)
@@ -302,12 +371,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             paint.color = Color.argb(55, 60, 220, 255)
             canvas.drawRoundRect(RectF(w*.15f, h*.2f, w*.85f, h*.75f), 45f, 45f, paint)
             paint.color = if (mood == Mood.SAD) Color.rgb(105, 190, 255) else Color.rgb(88, 225, 255)
-            val left = RectF(w*.20f+look, cy-eyeH, w*.20f+eyeW+look, cy+eyeH)
-            val right = RectF(w*.57f+look, cy-eyeH, w*.57f+eyeW+look, cy+eyeH)
+            val left = RectF(w*.20f+look, cy-eyeH+lookY, w*.20f+eyeW+look, cy+eyeH+lookY)
+            val right = RectF(w*.57f+look, cy-eyeH+lookY, w*.57f+eyeW+look, cy+eyeH+lookY)
             canvas.drawRoundRect(left, 38f, 38f, paint); canvas.drawRoundRect(right, 38f, 38f, paint)
             paint.color = Color.WHITE
             val pupil = max(3f, eyeH*.18f)
-            canvas.drawCircle(left.centerX()+eyeW*.12f, cy, pupil, paint)
+            canvas.drawCircle(left.centerX()+eyeW*.12f, cy+lookY, pupil, paint)
             canvas.drawCircle(right.centerX()+eyeW*.12f, cy, pupil, paint)
             paint.color = Color.rgb(88, 225, 255); paint.style = Paint.Style.STROKE; paint.strokeWidth = 7f
             val mouth = RectF(w*.39f, cy+h*.13f, w*.61f, cy+h*.33f)
