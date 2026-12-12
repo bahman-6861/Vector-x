@@ -83,7 +83,7 @@ class FloatingBuddyService : Service() {
         }
         root.addView(close, FrameLayout.LayoutParams(dp(25), dp(25), Gravity.TOP or Gravity.END))
         val type = if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-                   else @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE
+                   else WindowManager.LayoutParams.TYPE_PHONE
         val lp = WindowManager.LayoutParams(
             dp(84), dp(84), type,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
