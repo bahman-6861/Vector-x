@@ -13,7 +13,7 @@ import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.Preview
 import androidx.camera.core.ExperimentalGetImage
-import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.view.LifecycleCameraController
 import androidx.camera.view.PreviewView
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -34,7 +34,7 @@ class FaceDetectionActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var cameraExecutor: ExecutorService
     private lateinit var detector: FaceDetector
-    private var cameraProvider: ProcessCameraProvider? = null
+    private var cameraController: LifecycleCameraController? = null
     private var started = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -108,27 +108,21 @@ class FaceDetectionActivity : Activity() {
         if (started || isFinishing) return
         started = true
         status.text = "در حال آماده‌سازی دوربین محلی..."
-        val future = ProcessCameraProvider.getInstance(this)
-        future.addListener({
-            if (isFinishing) return@addListener
-            val provider = future.get()
-            cameraProvider = provider
-            val preview = Preview.Builder().build().also {
-                it.setSurfaceProvider(previewView.surfaceProvider)
+        try {
+            val controller = LifecycleCameraController(this)
+            controller.cameraSelector = CameraSelector.DEFAULT_FRONT_CAMERA
+            controller.setImageAnalysisBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+            controller.setImageAnalysisAnalyzer(cameraExecutor) { imageProxy ->
+                analyzeFrame(imageProxy)
             }
-            val analysis = ImageAnalysis.Builder()
-                .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-                .build()
-            analysis.setAnalyzer(cameraExecutor) { imageProxy -> analyzeFrame(imageProxy) }
-            try {
-                provider.unbindAll()
-                provider.bindToLifecycle(this, CameraSelector.DEFAULT_FRONT_CAMERA, preview, analysis)
-                runOnUiThread { status.text = "دوربین روشن است؛ فقط تشخیص چهره روی گوشی انجام می‌شود." }
-            } catch (_: Exception) {
-                runOnUiThread { status.text = "راه‌اندازی دوربین ناموفق بود." }
-                stopCamera()
-            }
-        }, ContextCompat.getMainExecutor(this))
+            controller.bindToLifecycle(this)
+            cameraController = controller
+            previewView.controller = controller
+            status.text = "دوربین روشن است؛ فقط تشخیص چهره روی گوشی انجام می‌شود."
+        } catch (_: Exception) {
+            status.text = "راه‌اندازی دوربین ناموفق بود."
+            stopCamera()
+        }
     }
 
     @OptIn(ExperimentalGetImage::class)
@@ -156,8 +150,10 @@ class FaceDetectionActivity : Activity() {
     }
 
     private fun stopCamera() {
-        cameraProvider?.unbindAll()
-        cameraProvider = null
+        cameraController?.clearImageAnalysisAnalyzer()
+        cameraController?.unbind()
+        cameraController = null
+        previewView.controller = null
         started = false
         if (::status.isInitialized) status.text = "دوربین خاموش شد."
     }
