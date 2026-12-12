@@ -1,7 +1,6 @@
 package com.bahman.vectorx
 
 import android.app.*
-import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.PixelFormat
@@ -11,50 +10,50 @@ import android.os.IBinder
 import android.view.*
 import android.widget.FrameLayout
 import android.widget.TextView
+import kotlin.math.abs
 
 class VectorOverlayService : Service() {
-    private lateinit var windowManager: WindowManager
+    private lateinit var wm: WindowManager
     private var bubble: View? = null
     private lateinit var params: WindowManager.LayoutParams
-    private var downX = 0f; private var downY = 0f; private var startX = 0; private var startY = 0
+    private var downX=0f; private var downY=0f; private var originX=0; private var originY=0
 
     override fun onCreate() {
         super.onCreate()
-        val channelId = "vector_companion"
-        if (Build.VERSION.SDK_INT >= 26) {
-            val channel = NotificationChannel(channelId, "Vector companion", NotificationManager.IMPORTANCE_LOW)
-            getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
-        }
-        val notification = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, channelId).setContentTitle("Vector X فعال است").setSmallIcon(android.R.drawable.ic_dialog_info).build() else Notification.Builder(this).setContentTitle("Vector X فعال است").setSmallIcon(android.R.drawable.ic_dialog_info).build()
-        startForeground(7, notification)
-        windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
-        showFace()
+        val channel = "vector_buddy"
+        if (Build.VERSION.SDK_INT >= 26) getSystemService(NotificationManager::class.java)
+            .createNotificationChannel(NotificationChannel(channel, "Vector X", NotificationManager.IMPORTANCE_LOW))
+        val notification = if (Build.VERSION.SDK_INT >= 26)
+            Notification.Builder(this, channel).setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("Vector X فعال است").setOngoing(true).build()
+        else Notification.Builder(this).setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("Vector X فعال است").build()
+        startForeground(23, notification)
+        wm = getSystemService(WINDOW_SERVICE) as WindowManager
+        createBubble()
     }
 
-    private fun showFace() {
+    private fun createBubble() {
         val face = FrameLayout(this)
-        val bg = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.rgb(25, 32, 48)); setStroke(3, Color.rgb(80, 190, 255)) }
-        face.background = bg
-        val eyes = TextView(this).apply { text = "●  ●"; textSize = 23f; setTextColor(Color.rgb(80, 220, 255)); gravity = Gravity.CENTER }
-        face.addView(eyes, FrameLayout.LayoutParams(150, 100, Gravity.CENTER))
-        params = WindowManager.LayoutParams(160, 110, if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT).apply { gravity = Gravity.TOP or Gravity.START; x = 20; y = 220 }
-        face.setOnTouchListener { _, event ->
-            when (event.action) {
-                MotionEvent.ACTION_DOWN -> { downX = event.rawX; downY = event.rawY; startX = params.x; startY = params.y; true }
-                MotionEvent.ACTION_MOVE -> { params.x = startX + (event.rawX - downX).toInt(); params.y = startY + (event.rawY - downY).toInt(); windowManager.updateViewLayout(face, params); true }
+        face.background = GradientDrawable().apply { shape=GradientDrawable.OVAL; setColor(Color.rgb(15,32,52)); setStroke(3,Color.rgb(70,210,255)) }
+        val eyes = TextView(this).apply { text="●   ●"; textSize=22f; gravity=Gravity.CENTER; setTextColor(Color.rgb(90,225,255)) }
+        face.addView(eyes, FrameLayout.LayoutParams(-1,-1))
+        val type = if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE
+        params = WindowManager.LayoutParams(132,112,type,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,PixelFormat.TRANSLUCENT)
+            .apply { gravity=Gravity.TOP or Gravity.START; x=12; y=220 }
+        face.setOnTouchListener { _, e ->
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> { downX=e.rawX; downY=e.rawY; originX=params.x; originY=params.y; true }
+                MotionEvent.ACTION_MOVE -> { params.x=originX+(e.rawX-downX).toInt(); params.y=originY+(e.rawY-downY).toInt(); wm.updateViewLayout(face,params); true }
                 MotionEvent.ACTION_UP -> {
-                    if (kotlin.math.abs(event.rawX - downX) < 8 && kotlin.math.abs(event.rawY - downY) < 8) eyes.text = if (eyes.text == "●  ●") "◕  ◕" else "●  ●"
-                    val metrics = resources.displayMetrics
-                    params.x = if (params.x + face.width / 2 < metrics.widthPixels / 2) 0 else metrics.widthPixels - face.width
-                    windowManager.updateViewLayout(face, params); true
+                    if (abs(e.rawX-downX)<9 && abs(e.rawY-downY)<9) eyes.text=if(eyes.text.toString().contains("◕")) "●   ●" else "◕   ◕"
+                    val width=resources.displayMetrics.widthPixels
+                    params.x=if(params.x+face.width/2<width/2) 0 else width-face.width
+                    wm.updateViewLayout(face,params); true
                 }
                 else -> true
             }
         }
-        bubble = face
-        windowManager.addView(face, params)
+        bubble=face; wm.addView(face,params)
     }
-
-    override fun onDestroy() { bubble?.let { windowManager.removeView(it) }; bubble = null; super.onDestroy() }
+    override fun onDestroy() { bubble?.let { wm.removeView(it) }; bubble=null; super.onDestroy() }
     override fun onBind(intent: Intent?): IBinder? = null
 }

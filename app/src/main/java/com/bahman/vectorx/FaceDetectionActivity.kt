@@ -6,13 +6,9 @@ import android.content.pm.PackageManager
 import android.graphics.Color
 import android.os.Bundle
 import android.view.Gravity
-import android.widget.Button
-import android.widget.LinearLayout
-import android.widget.TextView
+import android.widget.*
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
-import androidx.camera.core.Preview
-import androidx.camera.core.ExperimentalGetImage
 import androidx.camera.view.LifecycleCameraController
 import androidx.camera.view.PreviewView
 import androidx.core.app.ActivityCompat
@@ -21,156 +17,76 @@ import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.face.FaceDetection
 import com.google.mlkit.vision.face.FaceDetector
 import com.google.mlkit.vision.face.FaceDetectorOptions
-import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
-/**
- * Privacy-first face presence detection.
- * Frames are analyzed in memory on-device only. No capture, file writes,
- * network calls, uploads, or face identity database exist in this activity.
- */
+/** Live face-presence detection only. Frames stay in memory on this device. */
 class FaceDetectionActivity : Activity() {
-    private lateinit var previewView: PreviewView
+    private lateinit var preview: PreviewView
     private lateinit var status: TextView
-    private lateinit var cameraExecutor: ExecutorService
+    private val executor = Executors.newSingleThreadExecutor()
     private lateinit var detector: FaceDetector
-    private var cameraController: LifecycleCameraController? = null
-    private var started = false
+    private var controller: LifecycleCameraController? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        cameraExecutor = Executors.newSingleThreadExecutor()
-        val options = FaceDetectorOptions.Builder()
-            .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_FAST)
-            .enableTracking()
-            .build()
-        detector = FaceDetection.getClient(options)
-
+        detector = FaceDetection.getClient(FaceDetectorOptions.Builder()
+            .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_FAST).enableTracking().build())
         val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.rgb(7, 13, 25))
-            setPadding(16, 16, 16, 16)
+            orientation = LinearLayout.VERTICAL; setPadding(16,16,16,16); setBackgroundColor(Color.rgb(7,14,27))
         }
-        val title = TextView(this).apply {
-            text = "بینایی خصوصی Vector X"
-            textSize = 21f
-            gravity = Gravity.CENTER
-            setTextColor(Color.rgb(110, 224, 255))
-        }
-        val privacy = TextView(this).apply {
-            text = "پردازش فقط روی همین گوشی انجام می‌شود. هیچ عکس یا ویدیویی ذخیره یا ارسال نمی‌شود. این بخش فقط چهره‌ها را در تصویر زنده تشخیص می‌دهد."
-            textSize = 13f
-            gravity = Gravity.CENTER
-            setTextColor(Color.LTGRAY)
-            setPadding(4, 12, 4, 12)
-        }
-        previewView = PreviewView(this).apply {
-            implementationMode = PreviewView.ImplementationMode.COMPATIBLE
-        }
-        status = TextView(this).apply {
-            text = "دوربین خاموش است."
-            textSize = 15f
-            gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
-            setPadding(4, 12, 4, 12)
-        }
-        val close = Button(this).apply {
-            text = "خاموش‌کردن دوربین و بستن"
-            isAllCaps = false
-            setOnClickListener { stopCamera(); finish() }
-        }
-        root.addView(title)
-        root.addView(privacy)
-        root.addView(previewView, LinearLayout.LayoutParams(-1, 0, 1f))
+        root.addView(TextView(this).apply {
+            text = "بینایی خصوصی Vector X"; textSize = 21f; gravity = Gravity.CENTER; setTextColor(Color.CYAN)
+        })
+        root.addView(TextView(this).apply {
+            text = "تصویر فقط در حافظه موقت گوشی پردازش می‌شود؛ هیچ عکس یا ویدیویی ذخیره یا آپلود نمی‌شود. این نسخه حضور چهره را تشخیص می‌دهد، نه هویت اشخاص را."
+            textSize = 14f; gravity = Gravity.CENTER; setTextColor(Color.LTGRAY); setPadding(4,12,4,12)
+        })
+        preview = PreviewView(this)
+        root.addView(preview, LinearLayout.LayoutParams(-1,0,1f))
+        status = TextView(this).apply { text = "در انتظار اجازه دوربین"; gravity = Gravity.CENTER; setTextColor(Color.WHITE) }
         root.addView(status)
-        root.addView(close)
+        root.addView(Button(this).apply { text = "خاموش‌کردن دوربین"; setOnClickListener { stopCamera(); finish() } })
         setContentView(root)
-
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
-            startCamera()
-        } else {
-            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.CAMERA), REQUEST_CAMERA)
-        }
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) startCamera()
+        else ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.CAMERA), 701)
     }
 
-    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == REQUEST_CAMERA) {
-            if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) startCamera()
-            else {
-                status.text = "بدون اجازه دوربین، قابلیت بینایی فعال نمی‌شود."
-                previewView.postDelayed({ finish() }, 1800)
-            }
-        }
+    override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, results: IntArray) {
+        super.onRequestPermissionsResult(code, permissions, results)
+        if (code == 701 && results.firstOrNull() == PackageManager.PERMISSION_GRANTED) startCamera()
+        else if (code == 701) { status.text = "اجازه دوربین داده نشد."; finish() }
     }
 
     private fun startCamera() {
-        if (started || isFinishing) return
-        started = true
-        status.text = "در حال آماده‌سازی دوربین محلی..."
         try {
-            val controller = LifecycleCameraController(this)
-            controller.cameraSelector = CameraSelector.DEFAULT_FRONT_CAMERA
-            controller.setImageAnalysisBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-            controller.setImageAnalysisAnalyzer(cameraExecutor) { imageProxy ->
-                analyzeFrame(imageProxy)
+            val c = LifecycleCameraController(this)
+            c.cameraSelector = CameraSelector.DEFAULT_FRONT_CAMERA
+            c.setImageAnalysisBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+            c.setImageAnalysisAnalyzer(executor) { proxy ->
+                val media = proxy.image
+                if (media == null) { proxy.close(); return@setImageAnalysisAnalyzer }
+                detector.process(InputImage.fromMediaImage(media, proxy.imageInfo.rotationDegrees))
+                    .addOnSuccessListener { faces ->
+                        if (!isFinishing) runOnUiThread {
+                            status.text = when (faces.size) {
+                                0 -> "چهره‌ای دیده نمی‌شود"
+                                1 -> "یک چهره دیده شد"
+                                else -> "${faces.size} چهره دیده شد"
+                            }
+                        }
+                    }.addOnFailureListener {
+                        if (!isFinishing) runOnUiThread { status.text = "خطا در تشخیص چهره" }
+                    }.addOnCompleteListener { proxy.close() }
             }
-            controller.bindToLifecycle(this)
-            cameraController = controller
-            previewView.controller = controller
-            status.text = "دوربین روشن است؛ فقط تشخیص چهره روی گوشی انجام می‌شود."
-        } catch (_: Exception) {
-            status.text = "راه‌اندازی دوربین ناموفق بود."
-            stopCamera()
-        }
-    }
-
-    @OptIn(ExperimentalGetImage::class)
-    private fun analyzeFrame(imageProxy: androidx.camera.core.ImageProxy) {
-        val mediaImage = imageProxy.image
-        if (mediaImage == null) {
-            imageProxy.close()
-            return
-        }
-        val inputImage = InputImage.fromMediaImage(mediaImage, imageProxy.imageInfo.rotationDegrees)
-        detector.process(inputImage)
-            .addOnSuccessListener { faces ->
-                if (!isFinishing) runOnUiThread {
-                    status.text = when (faces.size) {
-                        0 -> "چهره‌ای دیده نمی‌شود."
-                        1 -> "یک چهره شناسایی شد."
-                        else -> "${faces.size} چهره شناسایی شد."
-                    }
-                }
-            }
-            .addOnFailureListener {
-                if (!isFinishing) runOnUiThread { status.text = "تشخیص چهره موقتاً با خطا روبه‌رو شد." }
-            }
-            .addOnCompleteListener { imageProxy.close() }
+            c.bindToLifecycle(this); controller = c; preview.controller = c
+            status.text = "دوربین فعال است؛ پردازش فقط روی گوشی"
+        } catch (_: Exception) { status.text = "دوربین در دسترس نیست"; stopCamera() }
     }
 
     private fun stopCamera() {
-        cameraController?.clearImageAnalysisAnalyzer()
-        cameraController?.unbind()
-        cameraController = null
-        previewView.controller = null
-        started = false
-        if (::status.isInitialized) status.text = "دوربین خاموش شد."
+        controller?.clearImageAnalysisAnalyzer(); controller?.unbind(); controller = null
+        if (::preview.isInitialized) preview.controller = null
     }
-
-    override fun onPause() {
-        stopCamera()
-        super.onPause()
-    }
-
-    override fun onDestroy() {
-        stopCamera()
-        if (::detector.isInitialized) detector.close()
-        if (::cameraExecutor.isInitialized) cameraExecutor.shutdown()
-        super.onDestroy()
-    }
-
-    companion object {
-        private const val REQUEST_CAMERA = 702
-    }
+    override fun onPause() { stopCamera(); super.onPause() }
+    override fun onDestroy() { stopCamera(); detector.close(); executor.shutdown(); super.onDestroy() }
 }
