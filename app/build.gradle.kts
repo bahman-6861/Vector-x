@@ -21,7 +21,7 @@ android {
     }
 }
 dependencies {
-    val cameraXVersion = "1.4.2"
+    val cameraXVersion = "1.3.4"
     implementation("androidx.camera:camera-core:$cameraXVersion")
     implementation("androidx.camera:camera-camera2:$cameraXVersion")
     implementation("androidx.camera:camera-lifecycle:$cameraXVersion")
