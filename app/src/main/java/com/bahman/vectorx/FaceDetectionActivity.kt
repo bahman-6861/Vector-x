@@ -1,7 +1,7 @@
 package com.bahman.vectorx
 
 import android.Manifest
-import android.app.Activity
+import androidx.activity.ComponentActivity
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.os.Bundle
@@ -20,7 +20,7 @@ import com.google.mlkit.vision.face.FaceDetectorOptions
 import java.util.concurrent.Executors
 
 /** Live face-presence detection only. Frames stay in memory on this device. */
-class FaceDetectionActivity : Activity() {
+class FaceDetectionActivity : ComponentActivity() {
     private lateinit var preview: PreviewView
     private lateinit var status: TextView
     private val executor = Executors.newSingleThreadExecutor()
