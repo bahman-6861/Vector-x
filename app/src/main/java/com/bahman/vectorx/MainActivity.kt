@@ -15,6 +15,7 @@ import android.graphics.Paint
 import android.graphics.Color
 import android.graphics.RectF
 import java.util.Locale
+import kotlin.math.sin
 
 class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var tts: TextToSpeech? = null
@@ -48,7 +49,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, "fa-IR")
-            putExtra(RecognizerIntent.EXTRA_PROMPT, "بگو بهمن جان...")
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "با من صحبت کن")
         }
         try { startActivityForResult(intent, 41) } catch (_: Exception) { status.text = "تشخیص گفتار در دسترس نیست." }
     }
@@ -61,10 +62,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val s = words.lowercase(Locale("fa"))
             mood = when { s.contains("سلام") -> 0; s.contains("خسته") -> 2; s.contains("ناراحت") -> 3; else -> 1 }
             val reply = when {
-                s.contains("سلام") -> "سلام بهمن جان! خوشحالم که با من حرف می‌زنی."
-                s.contains("اسمت") -> "من وکتور ایکس هستم، دوست کوچولوی تو."
+                s.contains("سلام") -> "سلام! خوشحالم که با من حرف می‌زنی."
+                s.contains("اسمت") -> "من وکتور ایکس هستم."
                 s.contains("خوبی") -> "من خوبم و آماده‌ام باهات وقت بگذرونم!"
-                s.contains("خداحافظ") -> "فعلاً بهمن جان، مراقب خودت باش."
+                s.contains("خداحافظ") -> "فعلاً، مراقب خودت باش."
                 else -> "شنیدم چی گفتی! هنوز دارم یاد می‌گیرم. دوباره برام توضیح بده."
             }
             face.invalidate()
@@ -79,20 +80,38 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         private val p = Paint(Paint.ANTI_ALIAS_FLAG)
         override fun onDraw(c: Canvas) {
             super.onDraw(c)
-            val w = width.toFloat(); val h = height.toFloat(); val y = h * 0.46f
+            val w = width.toFloat()
+            val h = height.toFloat()
+            val y = h * 0.46f
+            val phase = (System.currentTimeMillis() % 3600L).toFloat() / 3600f
+            val blink = if (phase < 0.10f) sin((phase / 0.10f) * Math.PI).toFloat() else 0f
+            val baseEyeH = if (mood == 2) h * 0.075f else h * 0.16f
+            val eyeH = baseEyeH * (1f - 0.94f * blink).coerceAtLeast(0.06f)
+            val drift = (sin(phase * 2.0 * Math.PI).toFloat()) * w * 0.008f
+
             p.color = Color.rgb(18, 29, 47)
             c.drawRoundRect(RectF(8f, 8f, w - 8f, h - 8f), 44f, 44f, p)
-            val eyeH = if (mood == 2) h * 0.045f else h * 0.16f
+
             p.color = Color.rgb(85, 220, 255)
-            c.drawRoundRect(RectF(w*.18f, y-eyeH, w*.43f, y+eyeH), 34f, 34f, p)
-            c.drawRoundRect(RectF(w*.57f, y-eyeH, w*.82f, y+eyeH), 34f, 34f, p)
-            p.color = Color.rgb(85, 220, 255); p.strokeWidth = 8f; p.style = Paint.Style.STROKE
+            c.drawRoundRect(RectF(w*.18f + drift, y-eyeH, w*.43f + drift, y+eyeH), 34f, 34f, p)
+            c.drawRoundRect(RectF(w*.57f + drift, y-eyeH, w*.82f + drift, y+eyeH), 34f, 34f, p)
+
+            p.color = Color.rgb(85, 220, 255)
+            p.strokeWidth = 8f
+            p.style = Paint.Style.STROKE
             val mouth = RectF(w*.38f, y+h*.12f, w*.62f, y+h*.34f)
             if (mood == 0) c.drawArc(mouth, 10f, 160f, false, p)
             else if (mood == 3) c.drawArc(mouth, 190f, 160f, false, p)
             else c.drawLine(w*.43f, y+h*.22f, w*.57f, y+h*.22f, p)
-            p.style = Paint.Style.FILL; p.textSize = 18f; p.textAlign = Paint.Align.CENTER; p.color = Color.LTGRAY
+
+            p.style = Paint.Style.FILL
+            p.textSize = 18f
+            p.textAlign = Paint.Align.CENTER
+            p.color = Color.LTGRAY
             c.drawText("I'm here!", w/2f, h*.86f, p)
+
+            // Keep the face alive: blink and make a tiny idle eye movement.
+            postInvalidateDelayed(45L)
         }
     }
 }
