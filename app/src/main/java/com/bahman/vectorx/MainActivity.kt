@@ -79,7 +79,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1.15f).apply { bottomMargin = 9 })
         val composer = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         input = EditText(this).apply {
-            hint = "پیامت را بنویس..."; textSize = 15f; singleLine = true; imeOptions = EditorInfo.IME_ACTION_SEND
+            hint = "پیامت را بنویس..."; textSize = 15f; isSingleLine = true; imeOptions = EditorInfo.IME_ACTION_SEND
             setTextColor(Color.WHITE); setHintTextColor(Color.GRAY); setPadding(12, 2, 12, 2)
             setBackgroundColor(Color.rgb(26, 39, 59))
             setOnEditorActionListener { _, action, _ -> if (action == EditorInfo.IME_ACTION_SEND) { sendTypedMessage(); true } else false }
