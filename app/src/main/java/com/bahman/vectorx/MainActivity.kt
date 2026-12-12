@@ -4,6 +4,8 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -66,6 +68,24 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener, SensorEventListene
         else history.takeLast(12).forEach { (role, text) -> addMessage(if (role == "user") "تو" else "Vector X", text) }
     }
 
+
+    private fun enableFloatingBuddy() {
+        if (Settings.canDrawOverlays(this)) {
+            startService(Intent(this, FloatingBuddyService::class.java).setAction(FloatingBuddyService.ACTION_SHOW))
+            Toast.makeText(this, "وکتور شناور فعال شد.", Toast.LENGTH_SHORT).show()
+        } else {
+            AlertDialog.Builder(this)
+                .setTitle("اجازه نمایش روی برنامه‌ها")
+                .setMessage("برای اینکه چهره Vector X روی برنامه‌های دیگر هم دیده شود، اجازه «نمایش روی سایر برنامه‌ها» را فعال کن. بعد به Vector X برگرد و دوباره روی حباب شناور بزن.")
+                .setPositiveButton("رفتن به تنظیمات") { _, _ ->
+                    val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
+                    startActivity(intent)
+                }
+                .setNegativeButton("فعلاً نه", null)
+                .show()
+        }
+    }
+
     private fun buildInterface() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -78,7 +98,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener, SensorEventListene
         header.addView(TextView(this).apply {
             text = "VECTOR X"; textSize = 23f; setTextColor(Color.rgb(110, 224, 255)); letterSpacing = 0.12f
         }, LinearLayout.LayoutParams(0, -2, 1f))
-        header.addView(smallButton("⚙ تنظیمات") { showSettings() })
+        header.addView(smallButton("حباب شناور") { enableFloatingBuddy() })
+        header.addView(smallButton("⚙") { showSettings() })
         root.addView(header)
         face = VectorFace()
         face.setOnTouchListener { _, event ->
