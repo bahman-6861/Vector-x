@@ -71,7 +71,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener, SensorEventListene
 
     private fun enableFloatingBuddy() {
         if (Settings.canDrawOverlays(this)) {
-            startService(Intent(this, FloatingBuddyService::class.java).setAction(FloatingBuddyService.ACTION_SHOW))
+            startService(Intent(this, VectorOverlayService::class.java))
             Toast.makeText(this, "وکتور شناور فعال شد.", Toast.LENGTH_SHORT).show()
         } else {
             AlertDialog.Builder(this)
@@ -98,6 +98,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener, SensorEventListene
         header.addView(TextView(this).apply {
             text = "VECTOR X"; textSize = 23f; setTextColor(Color.rgb(110, 224, 255)); letterSpacing = 0.12f
         }, LinearLayout.LayoutParams(0, -2, 1f))
+        header.addView(smallButton("بینایی خصوصی") { startActivity(Intent(this, FaceDetectionActivity::class.java)) })
         header.addView(smallButton("حباب شناور") { enableFloatingBuddy() })
         header.addView(smallButton("⚙") { showSettings() })
         root.addView(header)
