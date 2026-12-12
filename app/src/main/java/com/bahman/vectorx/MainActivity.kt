@@ -46,8 +46,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        tts = TextToSpeech(this, this)
+        window.statusBarColor = Color.rgb(7, 13, 25)
+        window.navigationBarColor = Color.rgb(7, 13, 25)
+        window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         loadHistory()
+        tts = TextToSpeech(this, this)
         buildInterface()
         if (history.isEmpty()) addMessage("Vector X", "سلام! من وکتور ایکس هستم. می‌توانیم فارسی صحبت کنیم. برای هوش آنلاین، کلید API خودت را از تنظیمات وارد کن؛ فرمان‌های پایه بدون آن هم کار می‌کنند.")
         else history.takeLast(12).forEach { (role, text) -> addMessage(if (role == "user") "تو" else "Vector X", text) }
@@ -57,7 +60,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(18, 14, 18, 12)
+            setPadding(dp(18), dp(14), dp(18), dp(12))
+            clipToPadding = false
             setBackgroundColor(Color.rgb(7, 13, 25))
         }
         val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
@@ -67,33 +71,37 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         header.addView(smallButton("⚙ تنظیمات") { showSettings() })
         root.addView(header)
         face = VectorFace()
-        root.addView(face, LinearLayout.LayoutParams(-1, 0, 0.95f).apply { topMargin = 6; bottomMargin = 4 })
+        root.addView(face, LinearLayout.LayoutParams(-1, 0, 0.88f).apply { topMargin = dp(6); bottomMargin = dp(4) })
         status = TextView(this).apply {
             text = "آماده‌ام؛ با من حرف بزن."; textSize = 14f; gravity = Gravity.CENTER
-            setTextColor(Color.rgb(160, 205, 230)); setPadding(4, 5, 4, 8)
+            setTextColor(Color.rgb(160, 205, 230)); setPadding(dp(4), dp(5), dp(4), dp(8))
         }
         root.addView(status)
         scroll = ScrollView(this).apply { isFillViewport = false; setBackgroundColor(Color.rgb(14, 23, 39)) }
         transcript = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(12, 10, 12, 10) }
         scroll.addView(transcript)
-        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1.15f).apply { bottomMargin = 9 })
+        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1.12f).apply { bottomMargin = dp(9) })
+        scroll.clipToPadding = false
+        scroll.isVerticalScrollBarEnabled = false
         val composer = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         input = EditText(this).apply {
             hint = "پیامت را بنویس..."; textSize = 15f; isSingleLine = true; imeOptions = EditorInfo.IME_ACTION_SEND
-            setTextColor(Color.WHITE); setHintTextColor(Color.GRAY); setPadding(12, 2, 12, 2)
+            setTextColor(Color.WHITE); setHintTextColor(Color.GRAY); setPadding(dp(12), dp(2), dp(12), dp(2))
             setBackgroundColor(Color.rgb(26, 39, 59))
             setOnEditorActionListener { _, action, _ -> if (action == EditorInfo.IME_ACTION_SEND) { sendTypedMessage(); true } else false }
         }
-        composer.addView(input, LinearLayout.LayoutParams(0, 52, 1f))
+        composer.addView(input, LinearLayout.LayoutParams(0, dp(52), 1f))
         composer.addView(smallButton("➤") { sendTypedMessage() })
         composer.addView(smallButton("🎙") { listen() })
         root.addView(composer)
         root.addView(TextView(this).apply {
             text = "حافظه و کلید API روی همین دستگاه نگهداری می‌شوند."; textSize = 10f; gravity = Gravity.CENTER
-            setTextColor(Color.rgb(105, 130, 155)); setPadding(0, 7, 0, 0)
+            setTextColor(Color.rgb(105, 130, 155)); setPadding(0, dp(7), 0, 0)
         })
         setContentView(root)
     }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density + 0.5f).toInt()
 
     private fun smallButton(label: String, action: () -> Unit): Button =
         Button(this).apply { text = label; textSize = 13f; isAllCaps = false; setTextColor(Color.WHITE); setOnClickListener { action() } }
